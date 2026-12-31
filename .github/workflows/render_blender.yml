@@ -1,0 +1,119 @@
+name: Render Blender 3D (Gorengan)
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode_tes_10_detik:
+        description: 'Tes 10 detik pertama dulu? (true = cepat, false = penuh 79 detik)'
+        required: true
+        type: boolean
+        default: true
+      resolusi:
+        description: 'Resolusi video'
+        required: true
+        type: choice
+        options:
+          - 854x480
+          - 1280x720
+        default: 854x480
+      samples:
+        description: 'Jumlah samples Cycles (8 = cepat, 16 = lebih halus)'
+        required: true
+        type: choice
+        options:
+          - "8"
+          - "12"
+          - "16"
+        default: "8"
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+
+    steps:
+      - name: Ambil file dari repositori
+        uses: actions/checkout@v4
+
+      - name: Cek file wajib (skrip & audio)
+        run: |
+          test -f setup_scene_gorengan.py || (echo "setup_scene_gorengan.py tidak ditemukan di root repo!" && exit 1)
+          test -f siapa_makan_gorengan_terakhir_drama_audio.mp3 || (echo "siapa_makan_gorengan_terakhir_drama_audio.mp3 tidak ditemukan di root repo!" && exit 1)
+
+      - name: Pasang Blender 4.2.0
+        run: |
+          wget -q https://download.blender.org/release/Blender4.2/blender-4.2.0-linux-x64.tar.xz
+          tar -xf blender-4.2.0-linux-x64.tar.xz
+          sudo mv blender-4.2.0-linux-x64 /usr/local/blender
+          sudo ln -sf /usr/local/blender/blender /usr/local/bin/blender
+          blender --version
+
+      - name: Render animasi ke MP4 + Audio
+        run: |
+          cat << 'EOF' > run_render.py
+          import bpy, os
+
+          with open('setup_scene_gorengan.py', 'r', encoding='utf-8') as f:
+              src = f.read()
+          exec(compile(src, 'setup_scene_gorengan.py', 'exec'), {'__file__': os.path.abspath('setup_scene_gorengan.py')})
+
+          scene = bpy.context.scene
+          f_blackout = int(round(77.6 * scene.render.fps))
+
+          if not scene.world:
+              scene.world = bpy.data.worlds.new('World')
+          scene.world.use_nodes = True
+          bg = scene.world.node_tree.nodes.get('Background')
+          if bg:
+              bg.inputs['Color'].default_value = (0.04, 0.03, 0.02, 1.0)
+              bg.inputs['Strength'].default_value = 0.35
+              bg.inputs['Strength'].keyframe_insert('default_value', frame=f_blackout - 2)
+              bg.inputs['Strength'].default_value = 0.0
+              bg.inputs['Strength'].keyframe_insert('default_value', frame=f_blackout)
+
+          mat_bulb = bpy.data.materials.get('MAT_BulbGlow')
+          if mat_bulb and mat_bulb.use_nodes:
+              bsdf = mat_bulb.node_tree.nodes.get('Principled BSDF')
+              if bsdf and 'Emission Strength' in bsdf.inputs:
+                  bsdf.inputs['Emission Strength'].default_value = 6.0
+                  bsdf.inputs['Emission Strength'].keyframe_insert('default_value', frame=f_blackout - 2)
+                  bsdf.inputs['Emission Strength'].default_value = 0.0
+                  bsdf.inputs['Emission Strength'].keyframe_insert('default_value', frame=f_blackout)
+
+          w, h = map(int, os.environ['RESOLUSI'].split('x'))
+          samples = int(os.environ['SAMPLES'])
+          mode_tes = os.environ['MODE_TES'].lower() == 'true'
+
+          scene.render.engine = 'CYCLES'
+          scene.cycles.device = 'CPU'
+          scene.cycles.samples = samples
+          scene.cycles.use_denoising = True
+          scene.render.resolution_x = w
+          scene.render.resolution_y = h
+          scene.render.resolution_percentage = 100
+
+          if mode_tes:
+              scene.frame_end = 240
+
+          scene.render.image_settings.file_format = 'FFMPEG'
+          scene.render.ffmpeg.format = 'MPEG4'
+          scene.render.ffmpeg.codec = 'H264'
+          scene.render.ffmpeg.constant_rate_factor = 'MEDIUM'
+          scene.render.ffmpeg.audio_codec = 'AAC'
+          scene.render.ffmpeg.audio_bitrate = 192
+          scene.render.filepath = os.path.abspath('siapa_makan_gorengan_terakhir.mp4')
+
+          bpy.ops.render.render(animation=True)
+          EOF
+
+          MODE_TES="${{ inputs.mode_tes_10_detik }}" \
+          RESOLUSI="${{ inputs.resolusi }}" \
+          SAMPLES="${{ inputs.samples }}" \
+          blender --background --python run_render.py
+
+      - name: Simpan hasil MP4 sebagai Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: siapa-makan-gorengan-mp4
+          path: siapa_makan_gorengan_terakhir.mp4
+          retention-days: 14
