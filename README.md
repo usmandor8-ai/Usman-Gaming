@@ -92,4 +92,4 @@ Di meja ada piring kosong dengan sisa minyak gorengan. Bu Ratna berdiri sambil m
 - [ ] Environment: `ENV_RuangTengahKos` (pencahayaan sore + lampu bisa padam)
 - [ ] Properti: `PROP_PiringMinyak`, `PROP_Sutil`, `PROP_CabaiRawit`, `PROP_Handuk`
 - [ ] Voice Over (VO), SFX komedi, *lip-sync*, dan *final render*
-# Usman-Gaming
+# Usman-Gaming 
