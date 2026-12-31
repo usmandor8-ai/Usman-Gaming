@@ -1,4 +1,4 @@
-# Siapa yang Makan Gorengan Terakhir?
+ # Siapa yang Makan Gorengan Terakhir?
 
 Proyek animasi 3D pendek bergenre drama komedi (1 babak, 4 karakter, 1 lokasi).
 
